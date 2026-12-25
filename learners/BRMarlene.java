@@ -22,7 +22,7 @@ public class BRMarlene {
     public ClassOption baseLearnerOption = new ClassOption("baseLearner", 'c',
             "Classifier to train.", Classifier.class,"meta.OzaBoost");
     public ClassOption driftDetectionMethodOption = new ClassOption("driftDetectionMethod", 'd',
-            "Drift detection method to use.", ChangeDetector.class, "DDM_OCI");
+            "Drift detection method to use.", ChangeDetector.class, DriftInput.DEFAULT);
     public IntOption targetDomainIndexOption = new IntOption("targetDomainIndex", 't',
             "The Index of target domain in data set", 0, 0, Integer.MAX_VALUE);
     public IntOption numOfLabels = new IntOption("numberOfLabels", 'l',

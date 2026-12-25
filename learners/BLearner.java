@@ -7,7 +7,6 @@ import moa.classifiers.AbstractClassifier;
 import moa.classifiers.Classifier;
 import moa.classifiers.MultiClassClassifier;
 import moa.classifiers.core.driftdetection.ChangeDetector;
-import moa.classifiers.core.driftdetection.DDM_OCI;
 import moa.core.DoubleVector;
 import moa.core.Measurement;
 import moa.core.MiscUtils;
@@ -26,7 +25,7 @@ public class BLearner extends AbstractClassifier implements MultiClassClassifier
     public ClassOption baseLearnerOption = new ClassOption("baseLearner", 'c',
             "Classifier to train.", Classifier.class,"meta.OzaBoost");;
     public ClassOption driftDetectionMethodOption = new ClassOption("driftDetectionMethod", 'd',
-            "Drift detection method to use.", ChangeDetector.class, "DDM_OCI");;
+            "Drift detection method to use.", ChangeDetector.class, DriftInput.DEFAULT);;
     public IntOption numOfLabels = new IntOption("numberOfLabels", 'l',
             "The number of target Labels", 1, 1, Integer.MAX_VALUE);
 
@@ -76,13 +75,8 @@ public class BLearner extends AbstractClassifier implements MultiClassClassifier
 
     public BLearner detectDrift(Instance inst){
         boolean prediction = classifier.correctlyClassifies(inst);
-        //changeDetector.input(prediction ? 0.0: 1.0);
         ddmLevel = DDM_INCONTROL_LEVEL;
-
-        if (changeDetector instanceof DDM_OCI)
-            ((DDM_OCI) changeDetector).input(prediction ? 0.0 : 1.0, inst);
-        else
-            changeDetector.input(prediction ? 0.0 : 1.0);
+        DriftInput.update(changeDetector, prediction ? 0.0 : 1.0, inst);
 
         if (changeDetector.getChange()){
             this.ddmLevel = DDM_OUTCONTROL_LEVEL;

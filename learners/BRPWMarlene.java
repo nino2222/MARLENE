@@ -24,7 +24,7 @@ public class BRPWMarlene {
     public ClassOption baseLearnerOption = new ClassOption("baseLearner", 'c',
             "Classifier to train.", Classifier.class,"meta.OzaBoost");
     public ClassOption driftDetectionMethodOption = new ClassOption("driftDetectionMethod", 'd',
-            "Drift detection method to use.", ChangeDetector.class, "DDM_OCI");
+            "Drift detection method to use.", ChangeDetector.class, DriftInput.DEFAULT);
 
     public IntOption targetDomainIndexOption = new IntOption("targetDomainIndex", 't',
             "The Index of target domain in data set", 0, 0, Integer.MAX_VALUE);
@@ -100,7 +100,24 @@ public class BRPWMarlene {
         }
     }
 
+    // BR rows are [X, response]. Pair rows are [X, condition, response].
+    // A write to the response cannot replace the conditioning feature.
+    private static int conditionIndex(Instance label, Instance pair) {
+        if (label == null || pair == null || label.numAttributes() < 2
+                || pair.numAttributes() != label.numAttributes() + 1
+                || label.classIndex() != label.numAttributes() - 1
+                || pair.classIndex() != pair.numAttributes() - 1) {
+            throw new IllegalArgumentException(
+                "Expected [features, class] and [features, condition, class] with class last");
+        }
+        return pair.classIndex() - 1;
+    }
+
     public void trainOnInstanceImpl(int source_ID, Instance l_inst, Instance d_inst, double[] labels) {
+        final int condition = conditionIndex(l_inst, d_inst);
+        if (labels.length != numOfLabels.getValue()) {
+            throw new IllegalArgumentException("Unexpected number of labels");
+        }
         if (!l_clfs.containsKey(source_ID)){
             //Initialize Label Classifiers
             List<BLearner>[] lc_lists = new List[labels.length];
@@ -163,7 +180,7 @@ public class BRPWMarlene {
         List<DLearner>[][] dclf_lists = d_clfs.get(source_ID);
 
         for (int i = 0; i < labels.length; i++){
-            d_inst.setValue(d_inst.numAttributes()-1, labels[i]);
+            d_inst.setValue(condition, labels[i]);
             for (int j = 0; j < labels.length; j++){
                 if (i != j){
                     d_inst.setClassValue(labels[j]);
@@ -271,8 +288,7 @@ public class BRPWMarlene {
                                 double[][][] vote2  = new double[numOfLabels.getValue()][numOfLabels.getValue()][2];
 
                                 for (int ti = 0; ti < numOfLabels.getValue(); ti++) {
-                                    //d_inst.setValue(d_inst.numAttributes() - 1, weighted_lc_votes[ti].maxIndex());
-                                    d_inst.setValue(d_inst.numAttributes() - 1, labels[ti]);
+                                    d_inst.setValue(condition, labels[ti]);
                                     double[] vote = dc.getVotesForInstance(d_inst);
                                     rawVote[ti] = vote;
                                     for (int tj = 0; tj < numOfLabels.getValue(); tj++) {
@@ -281,7 +297,7 @@ public class BRPWMarlene {
                                             double tempP = vote[0] * dc.getDPerfs()[ti][tj].getFNWeight() + vote[1] * dc.getDPerfs()[ti][tj].getTPWeight();
 
                                             vote2[ti][tj][0] = tempN;
-                                            vote2[ti][tj][0] = tempP;
+                                            vote2[ti][tj][1] = tempP;
 
                                             weighted_dc_votes[ti][tj].addToValue(0, tempN);
                                             weighted_dc_votes[ti][tj].addToValue(1, tempP);
@@ -327,6 +343,7 @@ public class BRPWMarlene {
 
 
     public Prediction getPredictionForInstance(Instance l_inst, Instance d_inst) {
+        final int condition = conditionIndex(l_inst, d_inst);
         Prediction prediction = new MultiLabelPrediction(numOfLabels.getValue());
 
         if (l_clfs.isEmpty()){
@@ -339,7 +356,15 @@ public class BRPWMarlene {
         }
 
 
-        //Label Classifier make a prediction on new example
+        // Callers may reuse the same rows for training or supply old labelled ARFFs.
+        // Do not expose either response or the previous condition to a classifier.
+        l_inst = l_inst.copy();
+        d_inst = d_inst.copy();
+        l_inst.setMissing(l_inst.classIndex());
+        d_inst.setMissing(d_inst.classIndex());
+        d_inst.setMissing(condition);
+
+        // Predict all conditioning labels using BR before consulting pair models.
         DoubleVector[] weighted_lc_votes = new DoubleVector[numOfLabels.getValue()];
         for (int i = 0; i < weighted_lc_votes.length; i++){
             weighted_lc_votes[i] = new DoubleVector();
@@ -485,7 +510,7 @@ public class BRPWMarlene {
                         for (DLearner dc : dc_lists[si][sj]) {
 
                             for (int ti = 0; ti < numOfLabels.getValue(); ti++){
-                                d_inst.setValue(d_inst.numAttributes()-1, weighted_lc_votes[ti].maxIndex());
+                                d_inst.setValue(condition, weighted_lc_votes[ti].maxIndex());
                                 double[] vote = dc.getVotesForInstance(d_inst);
                                 for (int tj = 0; tj < numOfLabels.getValue(); tj++){
                                     if (ti != tj){

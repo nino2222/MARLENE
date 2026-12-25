@@ -3,7 +3,6 @@ package marlene4.learners;
 import com.yahoo.labs.samoa.instances.Instance;
 import moa.classifiers.Classifier;
 import moa.classifiers.core.driftdetection.ChangeDetector;
-import moa.classifiers.core.driftdetection.DDM_OCI;
 import moa.core.DoubleVector;
 
 public class DLearner extends BLearner {
@@ -44,13 +43,8 @@ public class DLearner extends BLearner {
 
     public DLearner detectDrift(Instance inst){
         boolean prediction = classifier.correctlyClassifies(inst);
-        //changeDetector.input(prediction ? 0.0: 1.0);
         ddmLevel = DDM_INCONTROL_LEVEL;
-
-        if (changeDetector instanceof DDM_OCI)
-            ((DDM_OCI) changeDetector).input(prediction ? 0.0 : 1.0, inst);
-        else
-            changeDetector.input(prediction ? 0.0 : 1.0);
+        DriftInput.update(changeDetector, prediction ? 0.0 : 1.0, inst);
 
         if (changeDetector.getChange()){
             this.ddmLevel = DDM_OUTCONTROL_LEVEL;
